@@ -318,4 +318,14 @@
     <loc>https://reem.marketing/ar/services.html</loc>
     <lastmod>2026-12-23</lastmod>
   </url>
+  <url>
+    <loc>https://reem.marketing/privacy.html</loc>
+    <lastmod>2026-12-23</lastmod>
+    <priority>0.2</priority>
+  </url>
+  <url>
+    <loc>https://reem.marketing/ar/privacy.html</loc>
+    <lastmod>2026-12-23</lastmod>
+    <priority>0.2</priority>
+  </url>
 </urlset>
