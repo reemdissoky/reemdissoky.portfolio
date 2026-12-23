@@ -99,7 +99,7 @@ async function stageSample(w, h, language) {
   await page.locator('#rd-privacy-panel').waitFor({ state:'hidden' });
   assert.equal(await page.evaluate(()=>localStorage.getItem('rd.analytics.consent.v1')), 'decline');
   assert.equal(hits.length,0);
-  await page.goto(origin + next + '?utm_source=linkedin&utm_medium=organic_social&utm_campaign=geo_v1&utm_content=w01p01&private=SYNTHETIC_NOT_PII#SYNTHETIC_NOT_PII',{waitUntil:'domcontentloaded'});
+  await page.goto(origin + next + '?utm_source=linkedin&utm_medium=organic_social&utm_campaign=geo_v1&utm_content=w01p01&private=SYNTHETIC_NOT_PII#SYNTHETIC_NOT_PII',{waitUntil:'domcontentloaded',referer:start});
   await page.locator('#rd-privacy-panel').waitFor({ state:'hidden' });
   await page.waitForTimeout(150);
   assert.equal(hits.length,0,'Decline persists across navigation');
