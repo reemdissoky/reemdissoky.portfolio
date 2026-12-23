@@ -26,6 +26,7 @@ for (const url of urls) {
   assert.equal((html.match(/src=["']\/assets\/js\/privacy\.js\?v=1["']/g) || []).length, 1, url + ' privacy script');
   assert.equal((html.match(/href=["']\/assets\/css\/privacy\.css\?v=1["']/g) || []).length, 1, url + ' privacy style');
   assert.match(html, /data-rd-privacy-open/);
+  assert.match(html, /<meta name="referrer" content="strict-origin">/);
   assert.match(html, /href="\/(?:ar\/)?privacy\.html"/);
   assert(!html.includes('googletagmanager.com/gtag/js'), 'No hardcoded Google tag before consent');
 }
@@ -99,7 +100,7 @@ async function stageSample(w, h, language) {
   await page.locator('#rd-privacy-panel').waitFor({ state:'hidden' });
   assert.equal(await page.evaluate(()=>localStorage.getItem('rd.analytics.consent.v1')), 'decline');
   assert.equal(hits.length,0);
-  await page.goto(origin + next + '?utm_source=linkedin&utm_medium=organic_social&utm_campaign=geo_v1&utm_content=w01p01&private=SYNTHETIC_NOT_PII#SYNTHETIC_NOT_PII',{waitUntil:'domcontentloaded',referer:start});
+  await page.goto(origin + next + '?utm_source=linkedin&utm_medium=organic_social&utm_campaign=geo_v1&utm_content=w01p01&private=SYNTHETIC_NOT_PII#SYNTHETIC_NOT_PII',{waitUntil:'domcontentloaded',referer:origin+'/'});
   await page.locator('#rd-privacy-panel').waitFor({ state:'hidden' });
   await page.waitForTimeout(150);
   assert.equal(hits.length,0,'Decline persists across navigation');
@@ -154,10 +155,16 @@ try {
   const tagContext=await stageContext({width:390,height:844},true);
   const p=await tagContext.context.newPage();
   const marker='SYNTHETIC_NOT_PII';
-  await p.goto(origin+'/services-geo.html?utm_source=linkedin&utm_medium=profile&utm_campaign=geo_v1&private='+marker,{waitUntil:'domcontentloaded',referer:origin+'/about.html?private='+marker});
+  await p.goto(origin+'/services-geo.html?private='+marker,{waitUntil:'domcontentloaded',referer:origin+'/about.html?private='+marker});
   await visible(p,'#rd-privacy-panel');
   assert.equal(tagContext.hits.length,0);
   await p.locator('#rd-privacy-allow').click();
+  await p.waitForTimeout(500);
+  assert.equal(tagContext.hits.length,0,'Unsafe referrer fails closed even after opt-in');
+  assert.equal(await p.evaluate(()=>localStorage.getItem('rd.analytics.consent.v1')),'allow');
+  // New safe page, affirmative choice persists; origin referrer only.
+  await p.goto(origin+'/services-geo.html?utm_source=linkedin&utm_medium=profile&utm_campaign=geo_v1&private='+marker,{waitUntil:'domcontentloaded',referer:origin+'/'});
+  await p.locator('#rd-privacy-panel').waitFor({state:'hidden'});
   try {
     await p.waitForResponse(r=>r.url().includes('googletagmanager.com/gtag/js')&&r.status()===200,{timeout:20000});
   } catch {
@@ -166,12 +173,13 @@ try {
   await p.waitForTimeout(6000);
   const collect=tagContext.hits.filter(r=>/\/g\/collect|\/collect\?/.test(r.url));
   const payloads=collect.map(r=>{const u=new URL(r.url);return {host:u.hostname,measurementId:u.searchParams.get('tid'),event:u.searchParams.get('en'),page:u.searchParams.get('dl'),referrer:u.searchParams.get('dr'),consent:u.searchParams.get('gcs'),nonPersonalized:u.searchParams.get('npa'),source:u.searchParams.get('cs'),medium:u.searchParams.get('cm'),campaign:u.searchParams.get('cn')};});
-  report.actualTag={tagRequested:tagContext.hits.some(r=>r.url.includes('/gtag/js')), collectedRequestsIntercepted:collect.length,payloads};
+  report.actualTag={unsafeReferrerBlocked:true,tagRequested:tagContext.hits.some(r=>r.url.includes('/gtag/js')), collectedRequestsIntercepted:collect.length,payloads};
   assert(collect.length>0,'Real Google tag payload not observed; live release gate remains blocked');
   assert(collect.every(r=>!(r.url+r.postData).includes(marker)),'Raw URL or referrer query leaked into real tag payload');
   assert.equal(payloads.filter(r=>r.event==='page_view').length,1,'Exactly one real page_view');
   assert(payloads.every(r=>r.measurementId===ID && r.nonPersonalized==='1' && r.consent==='G101'),'Intended stream and denied advertising consent');
   assert(payloads.every(r=>r.page && new URL(r.page).origin===origin && new URL(r.page).pathname==='/services-geo.html'),'Correct canonical page path');
+  assert(payloads.every(r=>{const u=new URL(r.page);return [...u.searchParams].every(([k,v])=>({utm_source:'linkedin',utm_medium:'profile',utm_campaign:'geo_v1'}[k]===v));}),'Only allowlisted campaign values in URL');
   assert(payloads.every(r=>!r.referrer || r.referrer===origin+'/'),'Only origin-level referrer');
   assert(!tagContext.hits.some(r=>/doubleclick\.net|googleadservices\.com/.test(r.url)),'No advertising endpoints');
   console.log('ACTUAL TAG (intercepted, not sent)',JSON.stringify(report.actualTag));

@@ -112,6 +112,9 @@
 
   function startAnalytics() {
     if (started || preference !== 'allow' || window.location.origin !== LIVE) return;
+    // The real Google library may read document.referrer directly before honoring
+    // config. Never load it if the browser supplied more than a bare origin.
+    if (doc.referrer && doc.referrer !== cleanReferrer()) return;
     const fields = campaign();
     if (!sanitizeAddress(fields)) return;
     started = true;
