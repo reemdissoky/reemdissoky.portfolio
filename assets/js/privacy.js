@@ -132,14 +132,13 @@
     gtag('set', 'url_passthrough', false);
     gtag('config', ID, {
       ...page,
-      send_page_view: false,
+      send_page_view: true,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
       cookie_expires: 60 * 60 * 24 * 60,
       cookie_update: false,
       cookie_flags: 'SameSite=Lax;Secure'
     });
-    gtag('event', 'page_view', { ...page, send_to: ID });
     const tag = doc.createElement('script');
     tag.id = 'rd-analytics-tag';
     tag.async = true;

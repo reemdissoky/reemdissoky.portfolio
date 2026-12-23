@@ -115,12 +115,12 @@ async function stageSample(w, h, language) {
   const evt = queue.filter(x=>x[0]==='event' && x[1]==='page_view');
   assert.deepEqual(queue.find(x=>x[0]==='consent'&&x[1]==='default')[2], {analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
   assert.deepEqual(queue.find(x=>x[0]==='consent'&&x[1]==='update')[2], {analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
-  assert.equal(cfg[1], ID); assert.equal(cfg[2].send_page_view,false);
+  assert.equal(cfg[1], ID); assert.equal(cfg[2].send_page_view,true);
   assert.equal(cfg[2].allow_google_signals,false); assert.equal(cfg[2].allow_ad_personalization_signals,false);
   assert.equal(cfg[2].campaign_content,'w01p01');
   assert.equal(cfg[2].page_location,origin+next);
   assert.equal(cfg[2].page_referrer,origin+'/');
-  assert.equal(evt.length,1);
+  assert.equal(evt.length,0,'No manual page_view in addition to automatic config page_view');
   assert(!JSON.stringify(queue).includes('SYNTHETIC_NOT_PII'),'No raw query/hash value passed to tag');
   await page.screenshot({path:path.join(out,`stage-${language}-${w}-accepted.png`)});
   const prevHits=hits.length;
@@ -154,7 +154,7 @@ try {
   const tagContext=await stageContext({width:390,height:844},true);
   const p=await tagContext.context.newPage();
   const marker='SYNTHETIC_NOT_PII';
-  await p.goto(origin+'/services-geo.html?utm_source=linkedin&utm_medium=profile&utm_campaign=geo_v1&private='+marker,{waitUntil:'domcontentloaded'});
+  await p.goto(origin+'/services-geo.html?utm_source=linkedin&utm_medium=profile&utm_campaign=geo_v1&private='+marker,{waitUntil:'domcontentloaded',referer:origin+'/about.html?private='+marker});
   await visible(p,'#rd-privacy-panel');
   assert.equal(tagContext.hits.length,0);
   await p.locator('#rd-privacy-allow').click();
@@ -165,10 +165,15 @@ try {
   }
   await p.waitForTimeout(6000);
   const collect=tagContext.hits.filter(r=>/\/g\/collect|\/collect\?/.test(r.url));
-  report.actualTag={tagRequested:tagContext.hits.some(r=>r.url.includes('/gtag/js')), collectedRequestsIntercepted:collect.length,
-    payloads:collect.map(r=>({url:r.url,postData:r.postData}))};
+  const payloads=collect.map(r=>{const u=new URL(r.url);return {host:u.hostname,measurementId:u.searchParams.get('tid'),event:u.searchParams.get('en'),page:u.searchParams.get('dl'),referrer:u.searchParams.get('dr'),consent:u.searchParams.get('gcs'),nonPersonalized:u.searchParams.get('npa'),source:u.searchParams.get('cs'),medium:u.searchParams.get('cm'),campaign:u.searchParams.get('cn')};});
+  report.actualTag={tagRequested:tagContext.hits.some(r=>r.url.includes('/gtag/js')), collectedRequestsIntercepted:collect.length,payloads};
   assert(collect.length>0,'Real Google tag payload not observed; live release gate remains blocked');
-  assert(collect.every(r=>!(r.url+r.postData).includes(marker)),'Raw URL query leaked into real tag payload');
+  assert(collect.every(r=>!(r.url+r.postData).includes(marker)),'Raw URL or referrer query leaked into real tag payload');
+  assert.equal(payloads.filter(r=>r.event==='page_view').length,1,'Exactly one real page_view');
+  assert(payloads.every(r=>r.measurementId===ID && r.nonPersonalized==='1' && r.consent==='G101'),'Intended stream and denied advertising consent');
+  assert(payloads.every(r=>r.page && new URL(r.page).origin===origin && new URL(r.page).pathname==='/services-geo.html'),'Correct canonical page path');
+  assert(payloads.every(r=>!r.referrer || r.referrer===origin+'/'),'Only origin-level referrer');
+  assert(!tagContext.hits.some(r=>/doubleclick\.net|googleadservices\.com/.test(r.url)),'No advertising endpoints');
   console.log('ACTUAL TAG (intercepted, not sent)',JSON.stringify(report.actualTag));
   await tagContext.context.close();
 } catch (e) {
