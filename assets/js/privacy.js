@@ -195,7 +195,9 @@
   const status = element('span', 'rd-privacy-status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  doc.body.append(banner, status);
+  const footer = doc.querySelector('footer');
+  (footer || doc.body).append(banner);
+  doc.body.append(status);
 
   const openButtons = [...doc.querySelectorAll('[data-rd-privacy-open]')];
   for (const button of openButtons) {
@@ -204,7 +206,8 @@
     button.setAttribute('aria-expanded', 'false');
     button.addEventListener('click', () => {
       opener = button;
-      show(true);
+      if (banner.hidden) show(true);
+      else hide('');
     });
   }
 
@@ -244,7 +247,6 @@
       preference = event.newValue === 'decline' ? 'decline' : null;
       clearAnalyticsCookies();
       if (started) window.location.reload();
-      else if (!preference) show(false);
       else hide(words.refused);
     }
     // Do not start tracking just because another tab granted consent.
@@ -252,5 +254,5 @@
 
   if (preference === 'allow') startAnalytics();
   else if (preference === 'decline') clearAnalyticsCookies();
-  else show(false);
+  else clearAnalyticsCookies();
 })();

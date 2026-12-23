@@ -39,6 +39,7 @@ async function stageContext(viewport, realTag = false) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce', deviceScaleFactor: 1 });
   const hits = [];
   const missing = [];
+  const syntheticDebug = [];
   await context.route('**/*', async route => {
     const r = route.request(), u = new URL(r.url());
     if (u.origin === origin) {
@@ -58,15 +59,27 @@ async function stageContext(viewport, realTag = false) {
       if (u.hostname === 'www.googletagmanager.com' && u.pathname === '/gtag/js' && u.searchParams.get('id') === ID) {
         if (realTag) { await route.continue(); return; }
         await route.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.__rdMockTagSeen=(window.__rdMockTagSeen||0)+1;' });
+      } else if (realTag && process.env.RD_SEND_DEBUG_ONCE === 'true' && syntheticDebug.length === 0 &&
+        /\/g\/collect/.test(u.pathname) && u.hostname.endsWith('.google-analytics.com') &&
+        u.searchParams.get('en') === 'geo_qa_debug' && u.searchParams.get('tid') === ID &&
+        u.searchParams.get('gcs') === 'G101' && u.searchParams.get('npa') === '1' &&
+        u.searchParams.get('dl') === origin+'/privacy.html' && !u.searchParams.has('dr') &&
+        (u.searchParams.get('_dbg') === '1' || u.searchParams.get('ep.debug_mode') === 'true') &&
+        !r.postData() && !r.url().includes('SYNTHETIC_NOT_PII')) {
+        // Explicitly authorized one-time QA: only the named synthetic debug event.
+        const record = {event:'geo_qa_debug',status:'pending'}; syntheticDebug.push(record);
+        try { const response = await route.fetch({timeout:10000,maxRetries:0,maxRedirects:0});
+          record.status=response.status(); await route.fulfill({response}); }
+        catch(e) { record.status='error'; await route.fulfill({status:204,body:''}); }
       } else {
-        // Never transmit synthetic QA event payloads or advertising data.
+        // Never transmit ordinary QA pageviews or advertising data.
         await route.fulfill({ status: 204, body: '' });
       }
       return;
     }
     await route.abort();
   });
-  return { context, hits, missing };
+  return { context, hits, missing, syntheticDebug };
 }
 async function visible(page, selector) { await page.locator(selector).waitFor({ state:'visible', timeout: 15000 }); }
 async function geometry(page) {
@@ -86,10 +99,17 @@ async function stageSample(w, h, language) {
   const other = language === 'ar' ? '/privacy.html' : '/ar/privacy.html';
   const start = origin + initial;
   await page.goto(start, { waitUntil:'domcontentloaded' });
-  await visible(page, '#rd-privacy-panel');
+  assert(await page.locator('#rd-privacy-panel').isHidden(), 'No arrival banner or mandatory prompt');
   await page.waitForTimeout(250);
   assert.equal(hits.length, 0, 'No Analytics request before choice');
   assert.equal((await context.cookies()).filter(c => c.name.startsWith('_ga')).length, 0);
+  const arrival = await geometry(page);
+  assert(arrival.docWidth <= w+1, 'No first-visit horizontal overflow');
+  assert(arrival.h1rect.top >= 0 && arrival.h1rect.bottom <= h, 'Homepage title above fold');
+  await page.screenshot({ path:path.join(out,`stage-${language}-${w}-arrival.png`) });
+  await page.locator('footer [data-rd-privacy-open]').click();
+  await visible(page, '#rd-privacy-panel');
+  await page.locator('#rd-privacy-panel').scrollIntoViewIfNeeded();
   const geom = await geometry(page);
   assert(geom.panel.left >= -1 && geom.panel.right <= w+1 && geom.panel.top >= -1 && geom.panel.bottom <= h+1, 'Consent panel within viewport');
   const sizes = await page.locator('#rd-privacy-panel button').evaluateAll(e => e.map(x=>({ width:x.getBoundingClientRect().width, height:x.getBoundingClientRect().height })));
@@ -140,7 +160,7 @@ async function stageSample(w, h, language) {
   await page.goto(start,{waitUntil:'domcontentloaded'});
   assert(await page.locator('#rd-privacy-panel').isHidden());
   assert.equal(hits.length,beforeRevoke);
-  const res={language,width:w,height:h,consent:'PASS',geometry:geom,missingAssets:[...new Set(missing)]};
+  const res={language,width:w,height:h,consent:'PASS',arrival,geometry:geom,missingAssets:[...new Set(missing)]};
   report.staging.push(res); console.log(JSON.stringify(res));
   await context.close();
 }
@@ -156,8 +176,10 @@ try {
   const p=await tagContext.context.newPage();
   const marker='SYNTHETIC_NOT_PII';
   await p.goto(origin+'/services-geo.html?private='+marker,{waitUntil:'domcontentloaded',referer:origin+'/about.html?private='+marker});
-  await visible(p,'#rd-privacy-panel');
+  assert(await p.locator('#rd-privacy-panel').isHidden());
   assert.equal(tagContext.hits.length,0);
+  await p.locator('footer [data-rd-privacy-open]').click();
+  await visible(p,'#rd-privacy-panel');
   await p.locator('#rd-privacy-allow').click();
   await p.waitForTimeout(500);
   assert.equal(tagContext.hits.length,0,'Unsafe referrer fails closed even after opt-in');
@@ -183,6 +205,14 @@ try {
   assert(payloads.every(r=>!r.referrer || r.referrer===origin+'/'),'Only origin-level referrer');
   assert(!tagContext.hits.some(r=>/doubleclick\.net|googleadservices\.com/.test(r.url)),'No advertising endpoints');
   console.log('ACTUAL TAG (intercepted, not sent)',JSON.stringify(report.actualTag));
+  if (process.env.RD_SEND_DEBUG_ONCE === 'true') {
+    await p.goto(origin+'/privacy.html',{waitUntil:'domcontentloaded',referer:''});
+    await p.waitForTimeout(2500);
+    await p.evaluate(id=>window.gtag('event','geo_qa_debug',{debug_mode:true,send_to:id,page_location:location.origin+'/privacy.html',page_referrer:''}),ID);
+    await p.waitForTimeout(3500);
+    report.debugTransport=tagContext.syntheticDebug;
+    console.log('ONE TIME QA DEBUG TRANSPORT',JSON.stringify(report.debugTransport));
+  }
   await tagContext.context.close();
 } catch (e) {
   report.stagingError=String(e.stack||e);

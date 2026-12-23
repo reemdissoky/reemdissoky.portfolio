@@ -27,15 +27,9 @@
 }
 .rd-privacy-banner, .rd-privacy-banner * { box-sizing: border-box; }
 .rd-privacy-banner {
-  position: fixed;
-  z-index: 9999;
-  inset-inline: 16px;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  margin: 0 auto;
-  width: auto;
-  max-width: 1040px;
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
+  position: static;
+  margin: 12px auto 20px;
+  width: min(1040px, calc(100% - 32px));
   display: flex;
   align-items: center;
   gap: 16px 24px;
@@ -45,7 +39,6 @@
   border: 1px solid #dce1e8;
   border-top: 4px solid #004FFF;
   border-radius: 4px;
-  box-shadow: 0 12px 40px #1113;
   text-align: start;
   font: 15px/1.5 Helvetica, Arial, sans-serif;
 }
@@ -65,7 +58,7 @@
   font: 600 14px/1.5 Helvetica, Arial, sans-serif;
   text-decoration: underline;
 }
-.rd-privacy-actions { flex: 0 0 auto; display: flex; gap: 8px; }
+.rd-privacy-actions { flex: 0 0 auto; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .rd-privacy-banner .rd-privacy-choice {
   min-height: 44px;
   padding: 10px 15px;
@@ -88,13 +81,11 @@
 .rd-privacy-banner[hidden], .rd-privacy-footer [hidden] { display: none !important; }
 @media (max-width: 700px) {
   .rd-privacy-banner {
-    inset-inline: 10px;
-    bottom: max(10px, env(safe-area-inset-bottom));
+    width: calc(100% - 24px);
     flex-direction: column;
     align-items: stretch;
     padding: 14px 16px;
     gap: 10px;
-    max-height: calc(100dvh - 20px);
   }
   .rd-privacy-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .rd-privacy-banner .rd-privacy-choice { padding-inline: 8px; }
