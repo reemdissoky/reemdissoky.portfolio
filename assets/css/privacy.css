@@ -1,0 +1,92 @@
+/* Small, isolated UI layer: does not alter the existing navigation or schema. */
+.rd-privacy-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 12px 20px 4px;
+  color: inherit;
+  font: 14px/1.5 Helvetica, Arial, sans-serif;
+}
+.rd-privacy-footer a, .rd-privacy-footer button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 4px 0;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  cursor: pointer;
+}
+.rd-privacy-footer :focus-visible, .rd-privacy-banner :focus-visible {
+  outline: 3px solid #004FFF;
+  outline-offset: 4px;
+}
+.rd-privacy-banner, .rd-privacy-banner * { box-sizing: border-box; }
+.rd-privacy-banner {
+  position: static;
+  margin: 12px auto 20px;
+  width: min(1040px, calc(100% - 32px));
+  display: flex;
+  align-items: center;
+  gap: 16px 24px;
+  padding: 18px 22px;
+  background: #fff;
+  color: #111;
+  border: 1px solid #dce1e8;
+  border-top: 4px solid #004FFF;
+  border-radius: 4px;
+  text-align: start;
+  font: 15px/1.5 Helvetica, Arial, sans-serif;
+}
+.rd-privacy-banner[dir=rtl], html[lang=ar] .rd-privacy-footer {
+  font-family: Arial, Tahoma, sans-serif;
+}
+.rd-privacy-text { flex: 1 1 auto; min-width: 0; }
+.rd-privacy-banner .rd-privacy-title {
+  font: 700 18px/1.35 Helvetica, Arial, sans-serif;
+  letter-spacing: 0;
+  color: #111;
+  margin: 0 0 7px;
+}
+.rd-privacy-banner .rd-privacy-copy { margin: 0 0 4px; font: inherit; color: #353535; }
+.rd-privacy-banner .rd-privacy-policy {
+  color: #004FFF;
+  font: 600 14px/1.5 Helvetica, Arial, sans-serif;
+  text-decoration: underline;
+}
+.rd-privacy-actions { flex: 0 0 auto; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.rd-privacy-banner .rd-privacy-choice {
+  min-height: 44px;
+  padding: 10px 15px;
+  border: 2px solid #004FFF;
+  background: #fff;
+  color: #004FFF;
+  font: 700 14px/1.4 Helvetica, Arial, sans-serif;
+  cursor: pointer;
+  white-space: normal;
+  border-radius: 2px;
+}
+.rd-privacy-banner .rd-privacy-choice:hover {
+  background: #004FFF;
+  color: #fff;
+}
+.rd-privacy-status {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.rd-privacy-banner[hidden], .rd-privacy-footer [hidden] { display: none !important; }
+@media (max-width: 700px) {
+  .rd-privacy-banner {
+    width: calc(100% - 24px);
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px 16px;
+    gap: 10px;
+  }
+  .rd-privacy-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rd-privacy-banner .rd-privacy-choice { padding-inline: 8px; }
+}
