@@ -63,7 +63,7 @@ async function stageContext(viewport, realTag = false) {
         /\/g\/collect/.test(u.pathname) && u.hostname.endsWith('.google-analytics.com') &&
         u.searchParams.get('en') === 'geo_qa_debug' && u.searchParams.get('tid') === ID &&
         u.searchParams.get('gcs') === 'G101' && u.searchParams.get('npa') === '1' &&
-        u.searchParams.get('dl') === origin+'/privacy.html' && !u.searchParams.has('dr') &&
+        [origin+'/services-geo.html',origin+'/services-geo.html?utm_source=linkedin&utm_medium=profile&utm_campaign=geo_v1'].includes(u.searchParams.get('dl')) && (!u.searchParams.get('dr') || u.searchParams.get('dr') === origin+'/') &&
         (u.searchParams.get('_dbg') === '1' || u.searchParams.get('ep.debug_mode') === 'true') &&
         !r.postData() && !r.url().includes('SYNTHETIC_NOT_PII')) {
         // Explicitly authorized one-time QA: only the named synthetic debug event.
@@ -206,10 +206,14 @@ try {
   assert(!tagContext.hits.some(r=>/doubleclick\.net|googleadservices\.com/.test(r.url)),'No advertising endpoints');
   console.log('ACTUAL TAG (intercepted, not sent)',JSON.stringify(report.actualTag));
   if (process.env.RD_SEND_DEBUG_ONCE === 'true') {
-    await p.goto(origin+'/privacy.html',{waitUntil:'domcontentloaded',referer:''});
-    await p.waitForTimeout(2500);
-    await p.evaluate(id=>window.gtag('event','geo_qa_debug',{debug_mode:true,send_to:id,page_location:location.origin+'/privacy.html',page_referrer:''}),ID);
-    await p.waitForTimeout(3500);
+    // Existing verified real tag and safe, origin-only referrer; no extra navigation.
+    const initialCount=tagContext.hits.length;
+    await p.evaluate(id=>window.gtag('event','geo_qa_debug',{debug_mode:true,send_to:id,page_location:location.origin+'/services-geo.html',page_referrer:location.origin+'/'}),ID);
+    await p.waitForTimeout(7000);
+    const candidates=tagContext.hits.slice(initialCount).map(r=>{const u=new URL(r.url);return {
+      host:u.hostname,path:u.pathname,event:u.searchParams.get('en'),debug:u.searchParams.get('_dbg'),debugParam:u.searchParams.get('ep.debug_mode'),
+      page:u.searchParams.get('dl'),ref:u.searchParams.get('dr'),consent:u.searchParams.get('gcs'),npa:u.searchParams.get('npa'),bodyLength:r.postData.length};});
+    console.log('QA DEBUG CANDIDATES',JSON.stringify(candidates));
     report.debugTransport=tagContext.syntheticDebug;
     console.log('ONE TIME QA DEBUG TRANSPORT',JSON.stringify(report.debugTransport));
   }
